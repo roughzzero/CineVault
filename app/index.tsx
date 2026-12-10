@@ -20,7 +20,7 @@ export default function Home(){
  const [playing,setPlaying]=useState<Movie|null>(null);
  const refresh=useCallback(async()=>setMovies(await getMovies()),[]);
  useEffect(()=>{refresh().catch(console.warn)},[refresh]);
- const player=useVideoPlayer(playing?.uri??null,p=>{p.play()});
+ const player=useVideoPlayer(playing?.uri??null,p=>{p.timeUpdateEventInterval=5;p.play()});
  useEffect(()=>{
   const sub=player.addListener('timeUpdate',({currentTime})=>{
    if(playing)saveProgress(playing.id,currentTime,player.duration||0).catch(()=>{});
@@ -33,7 +33,7 @@ export default function Home(){
    if(r.canceled)return;
    for(const a of r.assets){
     const uri=copyIntoLibrary(a.uri,a.name);
-    await addMovie(a.name.replace(/\\.[^.]+$/,''),uri);
+    await addMovie(a.name.replace(/\.[^.]+$/,''),uri);
    }
    await refresh();Alert.alert('Imported',`${r.assets.length} video(s) added to your offline library.`);
   }catch(e){Alert.alert('Import failed',String(e));}
@@ -44,7 +44,7 @@ export default function Home(){
  return <SafeAreaView style={s.safe}>
   <View style={s.header}><Text style={s.logo}>CINE<Text style={{color:RED}}>VAULT</Text></Text><Pressable style={s.import} onPress={importMovies}><Ionicons name="add" color="white" size={18}/><Text style={s.importText}>Import</Text></Pressable></View>
   <ScrollView>
-   <View style={s.hero}><Text style={s.kicker}>YOUR PERSONAL CINEMA</Text><Text style={s.heroTitle}>YOUR MOVIES.{"\\n"}YOUR CINEMA.</Text><Text style={s.heroDesc}>A Netflix-inspired home for the movies you keep on your iPhone. Import once, watch offline.</Text><Pressable style={s.playButton} onPress={importMovies}><Ionicons name="add" color="#111" size={18}/><Text style={s.playText}>Add movies</Text></Pressable></View>
+   <View style={s.hero}><Text style={s.kicker}>YOUR PERSONAL CINEMA</Text><Text style={s.heroTitle}>YOUR MOVIES.{"\n"}YOUR CINEMA.</Text><Text style={s.heroDesc}>A Netflix-inspired home for the movies you keep on your iPhone. Import once, watch offline.</Text><Pressable style={s.playButton} onPress={importMovies}><Ionicons name="add" color="#111" size={18}/><Text style={s.playText}>Add movies</Text></Pressable></View>
    <View style={s.search}><Ionicons name="search" color="#888" size={18}/><TextInput value={query} onChangeText={setQuery} placeholder="Search your library" placeholderTextColor="#777" style={s.input}/></View>
    {tab==='Folders'?<View style={s.folders}><Text style={s.sectionTitle}>Your Folders</Text>{['Movies','TV Shows','Documentaries','Favorites'].map(f=><View key={f} style={s.folder}><Ionicons name="folder" color={RED} size={22}/><Text style={s.folderText}>{f}</Text><Text style={s.sectionMeta}>{movies.filter(m=>m.folder===f).length}</Text></View>)}</View>:<>{row('Continue Watching',filtered.filter(m=>m.position>0))}{row('My Library',filtered)}</>}
   </ScrollView>
