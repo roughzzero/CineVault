@@ -1,3 +1,4 @@
+
 name: Build CineVault iOS IPA
 
 on:
@@ -44,7 +45,7 @@ jobs:
         run: npx expo export --platform ios --output-dir /tmp/expo-export-check
 
       - name: Generate native iOS project
-        run: npx expo prebuild --platform ios --clean --no-install
+        run: npx expo prebuild --platform ios --clean --non-interactive
 
       - name: Install CocoaPods
         working-directory: ios
@@ -94,7 +95,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: CineVault-unsigned-IPA
-          path: CineVault-unsigned.ipa
+          path: CineVault.ipa
           if-no-files-found: error
           retention-days: 7
 
