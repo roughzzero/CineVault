@@ -3,7 +3,9 @@
 Netflix-inspired offline library for videos the user owns or is permitted to use.
 
 ## What is implemented
-- Dark Netflix-inspired home screen, search and bottom navigation
+- Home screen ported from the CineVault web UI: animated hero with featured/resume title, Bebas Neue + Archivo fonts, gradient posters, Continue Watching + library rows, folders grid, expanding search, bottom tabs
+- Custom Netflix-style player (landscape): tap-to-show controls, scrub bar, play/pause, +/-10s, mute, rotate, resume from last position
+- SRT/WebVTT subtitles: add/replace/remove per movie, synced caption overlay (saved in SQLite)
 - Import local videos from the iOS Files picker
 - Copy selected videos into the app's private Documents folder
 - Local SQLite catalogue
@@ -12,9 +14,7 @@ Netflix-inspired offline library for videos the user owns or is permitted to use
 
 ## Not implemented yet
 - Real movie posters/metadata (cards use generated placeholder artwork)
-- SRT subtitle parsing and synchronized subtitle overlay (CC control is a next step)
 - Create/rename/delete folders and move movies
-- Restore seek position when reopening a movie and robust background save
 - Testing across iPhone codecs and iOS versions
 
 ## Run on Windows
@@ -41,7 +41,7 @@ This repository includes `.github/workflows/build-ios.yml`. It asks a GitHub-hos
 1. Create a GitHub account and a new repository.
 2. Upload the contents of this project folder to that repository (including the hidden `.github` folder).
 3. Open the repository's **Actions** tab and enable Actions if prompted.
-4. Select **Build CineVault iOS IPA** and choose **Run workflow**.
+4. The workflow also runs automatically on every push to `main`/`master`. To run it manually, select **Build CineVault iOS IPA** and choose **Run workflow**.
 5. When the run finishes, download the `CineVault-unsigned-IPA` artifact.
 6. Extract the artifact ZIP to obtain `CineVault-unsigned.ipa`.
 7. Use Sideloadly on Windows to sign/install that IPA with your Apple ID and connected iPhone.

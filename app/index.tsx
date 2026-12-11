@@ -1,32 +1,43 @@
-import {useCallback,useEffect,useMemo,useState} from 'react';
-import {Alert,FlatList,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
-import {SafeAreaView} from 'react-native-safe-area-context';
+import {useCallback,useEffect,useMemo,useRef,useState} from 'react';
+import {Alert,Animated,Easing,FlatList,Pressable,ScrollView,StyleSheet,Text,TextInput,View,useWindowDimensions} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import {LinearGradient} from 'expo-linear-gradient';
 import * as DocumentPicker from 'expo-document-picker';
-import {VideoView,useVideoPlayer} from 'expo-video';
 import {Ionicons} from '@expo/vector-icons';
-import {addMovie,getMovies,Movie,saveProgress} from '../lib/db';
+import {addMovie,getMovies,Movie} from '../lib/db';
 import {copyIntoLibrary} from '../lib/storage';
+import {C,F,posterFor} from '../lib/theme';
+import {FadeUp} from '../components/FadeUp';
+import {MovieCard} from '../components/MovieCard';
+import {Player} from '../components/Player';
 
-const RED='#E50914';
-function Poster({title}:{title:string}){
- const palettes=[['#5b7180','#17202d'],['#824a3e','#21131a'],['#24778b','#10223b'],['#9b3864','#241541']];
- const c=palettes[title.length%palettes.length];
- return <View style={[s.poster,{backgroundColor:c[1]}]}><View style={[StyleSheet.absoluteFill,{backgroundColor:c[0],opacity:.65}]}/><Text style={s.posterMark}>CINEVAULT ORIGINAL</Text><Text style={s.posterTitle}>{title.toUpperCase()}</Text></View>;
-}
+const TABS=[{name:'Home',icon:'home'},{name:'My List',icon:'bookmark'},{name:'Folders',icon:'folder'}] as const;
+const FOLDERS=['Movies','TV Shows','Documentaries','Favorites'];
+
 export default function Home(){
+ const insets=useSafeAreaInsets();
+ const {height}=useWindowDimensions();
  const [movies,setMovies]=useState<Movie[]>([]);
  const [query,setQuery]=useState('');
- const [tab,setTab]=useState('Home');
+ const [searchOpen,setSearchOpen]=useState(false);
+ const [tab,setTab]=useState<string>('Home');
  const [playing,setPlaying]=useState<Movie|null>(null);
+ const [scrolled,setScrolled]=useState(false);
+ const searchW=useRef(new Animated.Value(36)).current;
+ const kb=useRef(new Animated.Value(0)).current;
+
  const refresh=useCallback(async()=>setMovies(await getMovies()),[]);
- useEffect(()=>{refresh().catch(console.warn)},[refresh]);
- const player=useVideoPlayer(playing?.uri??null,p=>{p.timeUpdateEventInterval=5;p.play()});
+ useEffect(()=>{refresh().catch(console.warn);},[refresh]);
  useEffect(()=>{
-  const sub=player.addListener('timeUpdate',({currentTime})=>{
-   if(playing)saveProgress(playing.id,currentTime,player.duration||0).catch(()=>{});
-  });
-  return()=>sub.remove();
- },[player,playing]);
+  Animated.loop(Animated.sequence([
+   Animated.timing(kb,{toValue:1,duration:18000,easing:Easing.inOut(Easing.ease),useNativeDriver:true}),
+   Animated.timing(kb,{toValue:0,duration:18000,easing:Easing.inOut(Easing.ease),useNativeDriver:true}),
+  ])).start();
+ },[kb]);
+ useEffect(()=>{
+  Animated.timing(searchW,{toValue:searchOpen||query?180:36,duration:300,useNativeDriver:false}).start();
+ },[searchOpen,query,searchW]);
+
  const importMovies=async()=>{
   try{
    const r=await DocumentPicker.getDocumentAsync({type:'video/*',multiple:true,copyToCacheDirectory:true});
@@ -39,21 +50,110 @@ export default function Home(){
   }catch(e){Alert.alert('Import failed',String(e));}
  };
  const filtered=useMemo(()=>movies.filter(m=>m.title.toLowerCase().includes(query.toLowerCase())),[movies,query]);
- if(playing)return <SafeAreaView style={s.player}><View style={s.playerTop}><Pressable onPress={()=>{player.pause();setPlaying(null)}}><Ionicons name="chevron-down" size={28} color="white"/></Pressable><Text style={s.playerTitle}>{playing.title}</Text></View><VideoView player={player} style={s.video} nativeControls contentFit="contain" allowsFullscreen allowsPictureInPicture/><Text style={s.hint}>Playback progress is saved on this device.</Text></SafeAreaView>;
- const row=(title:string,data:Movie[])=><><View style={s.sectionHead}><Text style={s.sectionTitle}>{title}</Text><Text style={s.sectionMeta}>{data.length} TITLES</Text></View><FlatList horizontal data={data} keyExtractor={m=>m.id} contentContainerStyle={s.row} showsHorizontalScrollIndicator={false} renderItem={({item})=><Pressable style={s.card} onPress={()=>setPlaying(item)}><Poster title={item.title}/><Text style={s.movieTitle} numberOfLines={1}>{item.title}</Text><Text style={s.movieMeta}>{item.folder}</Text>{item.position>0?<View style={s.track}><View style={[s.fill,{width:`${Math.min(100,item.position/(item.duration||1)*100)}%`}]}/></View>:null}</Pressable>} ListEmptyComponent={<Text style={s.empty}>Nothing here yet. Import videos from your iPhone.</Text>}/></>;
- return <SafeAreaView style={s.safe}>
-  <View style={s.header}><Text style={s.logo}>CINE<Text style={{color:RED}}>VAULT</Text></Text><Pressable style={s.import} onPress={importMovies}><Ionicons name="add" color="white" size={18}/><Text style={s.importText}>Import</Text></Pressable></View>
-  <ScrollView>
-   <View style={s.hero}><Text style={s.kicker}>YOUR PERSONAL CINEMA</Text><Text style={s.heroTitle}>YOUR MOVIES.{"\n"}YOUR CINEMA.</Text><Text style={s.heroDesc}>A Netflix-inspired home for the movies you keep on your iPhone. Import once, watch offline.</Text><Pressable style={s.playButton} onPress={importMovies}><Ionicons name="add" color="#111" size={18}/><Text style={s.playText}>Add movies</Text></Pressable></View>
-   <View style={s.search}><Ionicons name="search" color="#888" size={18}/><TextInput value={query} onChangeText={setQuery} placeholder="Search your library" placeholderTextColor="#777" style={s.input}/></View>
-   {tab==='Folders'?<View style={s.folders}><Text style={s.sectionTitle}>Your Folders</Text>{['Movies','TV Shows','Documentaries','Favorites'].map(f=><View key={f} style={s.folder}><Ionicons name="folder" color={RED} size={22}/><Text style={s.folderText}>{f}</Text><Text style={s.sectionMeta}>{movies.filter(m=>m.folder===f).length}</Text></View>)}</View>:<>{row('Continue Watching',filtered.filter(m=>m.position>0))}{row('My Library',filtered)}</>}
+ const featured=movies.find(m=>m.position>0)??movies[0];
+ const heroH=Math.max(440,height*.68);
+
+ const row=(title:string,data:Movie[],wide?:boolean)=>
+  <FadeUp key={title}>
+   <Text style={s.rowTitle}>{title}</Text>
+   {data.length===0
+    ?<Text style={s.empty}>Nothing here yet — tap Import to add your videos.</Text>
+    :<FlatList horizontal data={data} keyExtractor={m=>m.id} showsHorizontalScrollIndicator={false}
+      contentContainerStyle={s.row} ItemSeparatorComponent={()=><View style={{width:8}}/>}
+      renderItem={({item,index})=><MovieCard m={item} i={index} wide={wide} onPlay={()=>setPlaying(item)}/>}/>}
+  </FadeUp>;
+
+ return <View style={s.root}>
+  <ScrollView style={{flex:1}} scrollEventThrottle={16} showsVerticalScrollIndicator={false}
+   onScroll={e=>{const v=e.nativeEvent.contentOffset.y>40;if(v!==scrolled)setScrolled(v);}}>
+   <View style={{height:heroH,overflow:'hidden'}}>
+    <Animated.View style={[StyleSheet.absoluteFill,{transform:[{scale:kb.interpolate({inputRange:[0,1],outputRange:[1.04,1.14]})},{translateX:kb.interpolate({inputRange:[0,1],outputRange:[0,-8]})}]}]}>
+     <LinearGradient colors={['#181b26','#0c0c0c']} start={{x:0,y:0}} end={{x:1,y:1}} style={StyleSheet.absoluteFill}/>
+     <LinearGradient colors={['rgba(229,9,20,.55)','transparent']} start={{x:1,y:.1}} end={{x:.3,y:.6}} style={StyleSheet.absoluteFill}/>
+     <LinearGradient colors={['rgba(45,70,170,.55)','transparent']} start={{x:0,y:.9}} end={{x:.7,y:.35}} style={StyleSheet.absoluteFill}/>
+    </Animated.View>
+    <LinearGradient colors={['rgba(10,10,10,.85)','transparent']} start={{x:0,y:.5}} end={{x:.65,y:.5}} style={StyleSheet.absoluteFill}/>
+    <LinearGradient colors={['transparent',C.bg]} start={{x:0,y:.55}} end={{x:0,y:1}} style={StyleSheet.absoluteFill}/>
+    <View style={s.heroText}>
+     <FadeUp><Text style={s.kicker}><Text style={s.kickerC}>C </Text>{featured?'FEATURED IN YOUR VAULT':'YOUR PERSONAL CINEMA'}</Text></FadeUp>
+     <FadeUp delay={120}><Text style={s.heroTitle} numberOfLines={4}>{featured?featured.title.toUpperCase():'YOUR MOVIES.\nYOUR CINEMA.'}</Text></FadeUp>
+     <FadeUp delay={240}><Text style={s.heroDesc}>{featured?'Pick up right where you left off — saved on this device, ready offline.':'A home for the movies you own. Import once, watch anywhere — even offline.'}</Text></FadeUp>
+     <FadeUp delay={360} style={s.heroBtns}>
+      {featured&&<Pressable style={({pressed})=>[s.btnLight,pressed&&s.pressed]} onPress={()=>setPlaying(featured)}><Ionicons name="play" size={20} color={C.secondaryFg}/><Text style={s.btnLightText}>Play</Text></Pressable>}
+      <Pressable style={({pressed})=>[featured?s.btnGhost:s.btnLight,pressed&&s.pressed]} onPress={importMovies}><Ionicons name="add" size={22} color={featured?'white':C.secondaryFg}/><Text style={featured?s.btnGhostText:s.btnLightText}>Add movies</Text></Pressable>
+     </FadeUp>
+    </View>
+   </View>
+
+   <View style={{marginTop:-72,paddingBottom:24}}>
+    {tab==='Folders'
+     ?<FadeUp style={s.folderGrid}>
+       {FOLDERS.map((f,i)=>{const [a,b]=posterFor(i);return <LinearGradient key={f} colors={[a,b]} start={{x:.25,y:0}} end={{x:.75,y:1}} style={s.folderTile}>
+        <Ionicons name="folder" size={22} color={C.primary} style={{marginBottom:'auto'}}/>
+        <Text style={s.folderName}>{f}</Text>
+        <Text style={s.folderCount}>{movies.filter(m=>m.folder===f).length} titles</Text>
+       </LinearGradient>;})}
+      </FadeUp>
+     :<>
+       {filtered.some(m=>m.position>0)&&row('Continue Watching',filtered.filter(m=>m.position>0),true)}
+       {row(tab==='My List'?'My List':'My Library',filtered)}
+      </>}
+   </View>
   </ScrollView>
-  <View style={s.nav}>{['Home','My List','Folders'].map((t,i)=><Pressable key={t} onPress={()=>setTab(t)} style={s.navItem}><Ionicons name={i===0?'home':i===1?'bookmark':'folder'} size={21} color={tab===t?'white':'#777'}/><Text style={[s.navText,tab===t&&{color:'white'}]}>{t}</Text></Pressable>)}</View>
- </SafeAreaView>;
+
+  <View style={[s.header,{paddingTop:insets.top,height:56+insets.top,backgroundColor:scrolled?C.bg:'transparent'}]} pointerEvents="box-none">
+   {!scrolled&&<LinearGradient colors={['rgba(10,10,10,.8)','transparent']} style={StyleSheet.absoluteFill} pointerEvents="none"/>}
+   <Text style={s.logo}>CINEVAULT</Text>
+   <View style={s.headerRight}>
+    <Animated.View style={[s.search,{width:searchW},(searchOpen||!!query)&&s.searchOpen]}>
+     <Pressable onPress={()=>setSearchOpen(o=>!o)} hitSlop={6} accessibilityLabel="Search your library"><Ionicons name="search" size={18} color="white"/></Pressable>
+     {(searchOpen||!!query)&&<TextInput autoFocus value={query} onChangeText={setQuery} placeholder="Titles" placeholderTextColor={C.muted} style={s.searchInput}
+       onBlur={()=>{if(!query)setSearchOpen(false);}} returnKeyType="search" autoCorrect={false}/>}
+    </Animated.View>
+    <Pressable style={({pressed})=>[s.import,pressed&&s.pressed]} onPress={importMovies}><Ionicons name="add" size={16} color="white"/><Text style={s.importText}>Import</Text></Pressable>
+   </View>
+  </View>
+
+  <View style={[s.nav,{paddingBottom:insets.bottom,height:62+insets.bottom}]}>
+   {TABS.map(({name,icon})=><Pressable key={name} onPress={()=>setTab(name)} style={s.navItem}>
+    <Ionicons name={icon} size={21} color={tab===name?C.fg:C.muted}/>
+    <Text style={[s.navText,tab===name&&{color:C.fg}]}>{name}</Text>
+   </Pressable>)}
+  </View>
+
+  {playing&&<Player movie={playing} onClose={()=>{setPlaying(null);refresh().catch(()=>{});}}/>}
+ </View>;
 }
+
 const s=StyleSheet.create({
- safe:{flex:1,backgroundColor:'#080808'},header:{height:58,paddingHorizontal:18,flexDirection:'row',alignItems:'center',justifyContent:'space-between'},logo:{fontSize:23,fontWeight:'900',letterSpacing:-1,color:'white'},import:{backgroundColor:RED,borderRadius:5,paddingHorizontal:12,paddingVertical:8,flexDirection:'row',alignItems:'center',gap:4},importText:{color:'white',fontSize:12,fontWeight:'800'},
- hero:{margin:13,marginTop:8,minHeight:285,backgroundColor:'#252b39',borderRadius:8,justifyContent:'flex-end',padding:23,overflow:'hidden'},kicker:{color:'#ff7078',fontSize:10,fontWeight:'900',letterSpacing:2,marginBottom:9},heroTitle:{fontSize:35,lineHeight:38,color:'white',fontWeight:'900',letterSpacing:-1},heroDesc:{color:'#ddd',fontSize:13,lineHeight:19,maxWidth:300,marginTop:10},playButton:{alignSelf:'flex-start',backgroundColor:'white',borderRadius:5,paddingHorizontal:16,paddingVertical:10,flexDirection:'row',alignItems:'center',gap:6,marginTop:17},playText:{color:'#111',fontWeight:'900'},
- search:{marginHorizontal:18,marginTop:7,backgroundColor:'#191919',height:42,borderRadius:5,paddingHorizontal:12,flexDirection:'row',alignItems:'center',gap:9},input:{flex:1,color:'white',fontSize:13},sectionHead:{marginTop:24,marginBottom:12,paddingHorizontal:18,flexDirection:'row',justifyContent:'space-between',alignItems:'baseline'},sectionTitle:{color:'white',fontSize:18,fontWeight:'800'},sectionMeta:{color:'#999',fontSize:9,fontWeight:'800',letterSpacing:1},row:{paddingHorizontal:18,gap:12,paddingBottom:5},card:{width:116},poster:{width:116,height:172,borderRadius:6,justifyContent:'flex-end',padding:9,overflow:'hidden'},posterMark:{color:'#eee',fontSize:6,fontWeight:'900',letterSpacing:1,marginBottom:5},posterTitle:{color:'white',fontSize:14,fontWeight:'900'},movieTitle:{color:'white',fontSize:12,fontWeight:'700',marginTop:8},movieMeta:{color:'#888',fontSize:10,marginTop:3},track:{height:3,backgroundColor:'#444',marginTop:7,borderRadius:3,overflow:'hidden'},fill:{height:3,backgroundColor:RED},empty:{color:'#888',paddingHorizontal:18,fontSize:12,paddingVertical:10},
- nav:{height:62,backgroundColor:'#090909',borderTopColor:'#242424',borderTopWidth:1,flexDirection:'row',justifyContent:'space-around',alignItems:'center'},navItem:{alignItems:'center',gap:3,minWidth:70},navText:{fontSize:9,color:'#777'},folders:{padding:19},folder:{height:57,borderBottomColor:'#292929',borderBottomWidth:1,flexDirection:'row',alignItems:'center',gap:13},folderText:{flex:1,color:'white',fontWeight:'700'},player:{flex:1,backgroundColor:'black',justifyContent:'center'},playerTop:{height:55,paddingHorizontal:15,flexDirection:'row',alignItems:'center',gap:15},playerTitle:{color:'white',fontWeight:'700'},video:{width:'100%',aspectRatio:16/9},hint:{color:'#888',textAlign:'center',marginTop:16,fontSize:11}
+ root:{flex:1,backgroundColor:C.bg},
+ header:{position:'absolute',top:0,left:0,right:0,zIndex:40,flexDirection:'row',alignItems:'center',paddingHorizontal:20},
+ logo:{fontFamily:F.display,fontSize:30,letterSpacing:1,color:C.primary},
+ headerRight:{marginLeft:'auto',flexDirection:'row',alignItems:'center',gap:12},
+ search:{height:36,flexDirection:'row',alignItems:'center',gap:8,paddingHorizontal:8,overflow:'hidden',borderWidth:1,borderColor:'transparent'},
+ searchOpen:{borderColor:C.fg,backgroundColor:'rgba(10,10,10,.8)'},
+ searchInput:{flex:1,color:'white',fontFamily:F.regular,fontSize:14,padding:0},
+ import:{flexDirection:'row',alignItems:'center',gap:4,backgroundColor:C.primary,borderRadius:4,paddingHorizontal:12,paddingVertical:7},
+ importText:{color:'white',fontFamily:F.bold,fontSize:14},
+ pressed:{opacity:.8,transform:[{scale:.96}]},
+ heroText:{position:'absolute',left:20,right:20,bottom:96},
+ kicker:{color:C.brand,fontFamily:F.bold,fontSize:11,letterSpacing:3.2},
+ kickerC:{fontFamily:F.display,fontSize:18,color:C.primary,letterSpacing:0},
+ heroTitle:{marginTop:8,color:C.fg,fontFamily:F.display,fontSize:60,lineHeight:56},
+ heroDesc:{marginTop:14,maxWidth:340,color:'rgba(250,250,250,.85)',fontFamily:F.regular,fontSize:14,lineHeight:20},
+ heroBtns:{marginTop:22,flexDirection:'row',gap:12},
+ btnLight:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:C.secondary,borderRadius:4,paddingHorizontal:22,paddingVertical:10},
+ btnLightText:{color:C.secondaryFg,fontFamily:F.bold,fontSize:16},
+ btnGhost:{flexDirection:'row',alignItems:'center',gap:8,backgroundColor:'rgba(155,155,155,.4)',borderRadius:4,paddingHorizontal:22,paddingVertical:10},
+ btnGhostText:{color:'white',fontFamily:F.bold,fontSize:16},
+ rowTitle:{marginBottom:2,paddingHorizontal:20,color:C.fg,fontFamily:F.bold,fontSize:18},
+ row:{paddingHorizontal:20,paddingVertical:16},
+ empty:{paddingHorizontal:20,paddingVertical:12,color:C.muted,fontFamily:F.regular,fontSize:14},
+ folderGrid:{flexDirection:'row',flexWrap:'wrap',gap:12,paddingHorizontal:20,paddingTop:60},
+ folderTile:{width:'47.5%',aspectRatio:16/9,borderRadius:6,padding:14,justifyContent:'flex-end'},
+ folderName:{color:C.fg,fontFamily:F.display,fontSize:24,letterSpacing:.5},
+ folderCount:{color:'rgba(250,250,250,.7)',fontFamily:F.regular,fontSize:12},
+ nav:{flexDirection:'row',justifyContent:'space-around',alignItems:'center',borderTopWidth:1,borderTopColor:C.border,backgroundColor:'rgba(10,10,10,.95)'},
+ navItem:{minWidth:64,alignItems:'center',gap:4},
+ navText:{color:C.muted,fontFamily:F.regular,fontSize:10},
 });

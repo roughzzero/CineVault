@@ -1,8 +1,26 @@
 {
- "expo":{
-  "name":"CineVault","slug":"cinevault","scheme":"cinevault","version":"1.0.0",
-  "orientation":"portrait","userInterfaceStyle":"dark",
-  "ios":{"supportsTablet":true,"bundleIdentifier":"com.amararifi.cinevault"},
-  "plugins":["expo-router","expo-document-picker","expo-sqlite",["expo-video",{"supportsPictureInPicture":true}]]
- }
+  "expo": {
+    "name": "CineVault",
+    "slug": "cinevault",
+    "scheme": "cinevault",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.amararifi.cinevault"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-document-picker",
+      "expo-sqlite",
+      "expo-font",
+      [
+        "expo-video",
+        {
+          "supportsPictureInPicture": true
+        }
+      ]
+    ]
+  }
 }
